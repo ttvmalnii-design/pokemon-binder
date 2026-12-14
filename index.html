@@ -1,1 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>✨ Stream Pokémon Card Binder ✨</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap');
+    * { box-sizing: border-box; font-family: 'Fredoka', sans-serif; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top, #4b2b73, #23143b 70%);
+      color: #fff6fc;
+      min-height: 100vh;
+      padding: 36px 16px;
+    }
+    .container { max-width: 1100px; margin: 0 auto; }
+    h1 {
+      text-align: center;
+      color: #ffb3e6;
+      text-shadow: 0 0 18px rgba(255, 133, 216, 0.75);
+      font-size: 2.5rem;
+      margin-bottom: 8px;
+    }
+    p.subtitle { text-align: center; color: #e2d1f9; margin-top: 0; margin-bottom: 28px; }
+    .search-box {
+      display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 24px;
+    }
+    input {
+      padding: 12px 18px; border-radius: 16px; border: 2px solid #ffb3e6;
+      font-size: 1rem; width: 260px; background: rgba(26, 15, 46, 0.85); color: #fff;
+      outline: none;
+    }
+    input:focus { box-shadow: 0 0 14px rgba(255, 158, 230, 0.7); }
+    button {
+      padding: 12px 22px; border-radius: 16px; border: none; font-size: 1rem;
+      font-weight: 600; cursor: pointer;
+      background: linear-gradient(135deg, #ff9ee6, #ffc4ec);
+      color: #2b1447;
+      box-shadow: 0 0 14px rgba(255, 158, 230, 0.5);
+    }
+    button.secondary {
+      background: linear-gradient(135deg, #b892ff, #8be9fd);
+      color: #1f1136;
+    }
+    .stats-bar {
+      text-align: center; font-size: 1.35rem; margin-bottom: 22px; color: #ffe27a;
+      text-shadow: 0 0 10px rgba(255, 226, 122, 0.4);
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 18px;
+    }
+    .card-slot {
+      background: rgba(255, 214, 244, 0.08);
+      border: 2px solid rgba(255, 183, 226, 0.25);
+      border-radius: 18px; padding: 10px;
+      text-align: center; position: relative; transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .card-slot:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 0 18px rgba(255, 158, 230, 0.45);
+    }
+    .card-slot.rare-owned {
+      border-color: #ffe27a;
+      box-shadow: 0 0 18px rgba(255, 226, 122, 0.45);
+    }
+    .card-slot img { width: 100%; border-radius: 12px; display: block; }
+    .card-slot.locked img { filter: brightness(0) invert(0.35); opacity: 0.35; }
+    .badge {
+      position: absolute; top: 16px; right: 16px; background: #ff9ee6; color: #2b1447;
+      font-weight: 700; padding: 3px 10px; border-radius: 999px; font-size: 0.85rem;
+    }
+    .card-name { margin-top: 8px; font-size: 0.95rem; color: #f6e8ff; }
+    .leaderboard {
+      max-width: 620px; margin: 0 auto;
+      background: rgba(255, 214, 244, 0.08);
+      border: 2px solid rgba(255, 183, 226, 0.35);
+      border-radius: 22px; padding: 24px;
+    }
+    .lb-row {
+      display: flex; justify-content: space-between; padding: 12px 14px;
+      border-bottom: 1px solid rgba(255, 183, 226, 0.2);
+    }
+    .lb-row:last-child { border-bottom: none; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>☁️✨ Stream Pokémon Card Binder ✨☁️</h1>
+    <p class="subtitle">Redeem Channel Points on stream for Daily Cards & Booster Bundles to fill your personal binder!</p>
 
+    <div class="search-box">
+      <input id="usernameInput" type="text" placeholder="Enter your Twitch username..." />
+      <button onclick="viewBinder()">View My Binder</button>
+      <button class="secondary" onclick="showLeaderboard()">Leaderboard</button>
+    </div>
+
+    <div id="binderView">
+      <div id="statsBar" class="stats-bar">Type a Twitch username above to load their binder!</div>
+      <div id="cardGrid" class="grid"></div>
+    </div>
+
+    <div id="leaderboardView" class="leaderboard hidden"></div>
+  </div>
+
+  <script>
+    const FIREBASE_URL = "https://twitch-pokemon-binder-default-rtdb.firebaseio.com/";
+
+    const CARD_POOL = [
+      { id: "sv3pt5-1", name: "Bulbasaur", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/1_hires.png" },
+      { id: "sv3pt5-4", name: "Charmander", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/4_hires.png" },
+      { id: "sv3pt5-7", name: "Squirtle", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/7_hires.png" },
+      { id: "sv3pt5-10", name: "Caterpie", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/10_hires.png" },
+      { id: "sv3pt5-13", name: "Weedle", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/13_hires.png" },
+      { id: "sv3pt5-16", name: "Pidgey", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/16_hires.png" },
+      { id: "sv3pt5-25", name: "Pikachu", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/25_hires.png" },
+      { id: "sv3pt5-35", name: "Clefairy", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/35_hires.png" },
+      { id: "sv3pt5-37", name: "Vulpix", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/37_hires.png" },
+      { id: "sv3pt5-39", name: "Jigglypuff", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/39_hires.png" },
+      { id: "sv3pt5-52", name: "Meowth", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/52_hires.png" },
+      { id: "sv3pt5-54", name: "Psyduck", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/54_hires.png" },
+      { id: "sv3pt5-58", name: "Growlithe", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/58_hires.png" },
+      { id: "sv3pt5-60", name: "Poliwag", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/60_hires.png" },
+      { id: "sv3pt5-63", name: "Abra", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/63_hires.png" },
+      { id: "sv3pt5-77", name: "Ponyta", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/77_hires.png" },
+      { id: "sv3pt5-79", name: "Slowpoke", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/79_hires.png" },
+      { id: "sv3pt5-92", name: "Gastly", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/92_hires.png" },
+      { id: "sv3pt5-133", name: "Eevee", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/133_hires.png" },
+      { id: "sv3pt5-147", name: "Dratini", rarity: "common", img: "https://images.pokemontcg.io/sv3pt5/147_hires.png" },
+      { id: "sv3pt5-2", name: "Ivysaur", rarity: "uncommon", img: "https://images.pokemontcg.io/sv3pt5/2_hires.png" },
+      { id: "sv3pt5-5", name: "Charmeleon", rarity: "uncommon", img: "https://images.pokemontcg.io/sv3pt5/5_hires.png" },
+      { id: "sv3pt5-8", name: "Wartortle", rarity: "uncommon", img: "https://images.pokemontcg.io/sv3pt5/8_hires.png" },
+      { id: "sv3pt5-26", name: "Raichu", rarity: "uncommon", img: "https://images.pokemontcg.io/sv3pt5/26_hires.png" },
+      { id: "sv3pt5-36", name: "Clefable", rarity: "uncommon", img: "https://images.pokemontcg.io/sv3pt5/36_hires.png" },
+      { id: "sv3pt5-40", name: "Wigglytuff ex", rarity: "uncommon", img: "https://images.pokemontcg.io/sv3pt5/40_hires.png" },
+      { id: "sv3pt5-59", name: "Arcanine", rarity: "uncommon", img: "https://images.pokemontcg.io/sv3pt5/59_hires.png" },
+      { id: "sv3pt5-78", name: "Rapidash", rarity: "uncommon", img: "https://images.pokemontcg.io/sv3pt5/78_hires.png" },
+      { id: "sv3pt5-93", name: "Haunter", rarity: "uncommon", img: "https://images.pokemontcg.io/sv3pt5/93_hires.png" },
+      { id: "sv3pt5-134", name: "Vaporeon", rarity: "uncommon", img: "https://images.pokemontcg.io/sv3pt5/134_hires.png" },
+      { id: "sv3pt5-135", name: "Jolteon", rarity: "uncommon", img: "https://images.pokemontcg.io/sv3pt5/135_hires.png" },
+      { id: "sv3pt5-136", name: "Flareon", rarity: "uncommon", img: "https://images.pokemontcg.io/sv3pt5/136_hires.png" },
+      { id: "sv3pt5-3", name: "Venusaur ex", rarity: "rare", img: "https://images.pokemontcg.io/sv3pt5/3_hires.png" },
+      { id: "sv3pt5-6", name: "Charizard ex", rarity: "rare", img: "https://images.pokemontcg.io/sv3pt5/6_hires.png" },
+      { id: "sv3pt5-9", name: "Blastoise ex", rarity: "rare", img: "https://images.pokemontcg.io/sv3pt5/9_hires.png" },
+      { id: "sv3pt5-94", name: "Gengar", rarity: "rare", img: "https://images.pokemontcg.io/sv3pt5/94_hires.png" },
+      { id: "sv3pt5-143", name: "Snorlax", rarity: "rare", img: "https://images.pokemontcg.io/sv3pt5/143_hires.png" },
+      { id: "sv3pt5-149", name: "Dragonite", rarity: "rare", img: "https://images.pokemontcg.io/sv3pt5/149_hires.png" },
+      { id: "sv3pt5-150", name: "Mewtwo", rarity: "rare", img: "https://images.pokemontcg.io/sv3pt5/150_hires.png" },
+      { id: "sv3pt5-151", name: "Mew ex", rarity: "rare", img: "https://images.pokemontcg.io/sv3pt5/151_hires.png" }
+    ];
+
+    let allBinders = {};
+
+    async function loadAllData() {
+      const cleanUrl = FIREBASE_URL.trim().replace(/\/$/, "");
+      const res = await fetch(`${cleanUrl}/binders.json`);
+      allBinders = (await res.json()) || {};
+    }
+
+    async function viewBinder(passedUser) {
+      document.getElementById("leaderboardView").classList.add("hidden");
+      document.getElementById("binderView").classList.remove("hidden");
+
+      const raw = passedUser || document.getElementById("usernameInput").value.trim();
+      if (!raw) return;
+
+      history.replaceState(null, "", `?user=${encodeURIComponent(raw)}`);
+
+      await loadAllData();
+      const userData = allBinders[raw.toLowerCase()];
+      const ownedCards = (userData && userData.cards) || {};
+      const uniqueCount = CARD_POOL.filter(c => ownedCards[c.id] > 0).length;
+      const totalPulled = (userData && userData.packsOpened) || 0;
+
+      document.getElementById("statsBar").textContent =
+        `✨ ${userData ? userData.displayName : raw}'s Binder — ${uniqueCount}/${CARD_POOL.length} Unique Cards (${totalPulled} Total Cards Pulled)`;
+
+      const grid = document.getElementById("cardGrid");
+      grid.innerHTML = "";
+
+      CARD_POOL.forEach(card => {
+        const count = ownedCards[card.id] || 0;
+        const slot = document.createElement("div");
+        slot.className = count > 0
+          ? `card-slot ${card.rarity === "rare" ? "rare-owned" : ""}`
+          : "card-slot locked";
+        slot.innerHTML = `
+          ${count > 1 ? `<div class="badge">x${count}</div>` : ""}
+          <img src="${card.img}" alt="${card.name}" />
+          <div class="card-name">${count > 0 ? card.name : "???"}</div>
+        `;
+        grid.appendChild(slot);
+      });
+    }
+
+    async function showLeaderboard() {
+      document.getElementById("binderView").classList.add("hidden");
+      const lb = document.getElementById("leaderboardView");
+      lb.classList.remove("hidden");
+      lb.innerHTML = "<p style='text-align:center'>Loading collectors...</p>";
+
+      await loadAllData();
+      const players = Object.values(allBinders).map(u => {
+        const unique = CARD_POOL.filter(c => u.cards && u.cards[c.id] > 0).length;
+        return { name: u.displayName, unique, pulled: u.packsOpened || 0 };
+      }).sort((a, b) => b.unique - a.unique || b.pulled - a.pulled);
+
+      if (!players.length) {
+        lb.innerHTML = "<p style='text-align:center'>No cards pulled yet!</p>";
+        return;
+      }
+
+      lb.innerHTML = `<h2 style="text-align:center;color:#ffb3e6;margin-top:0">🏆 Top Collectors</h2>` +
+        players.map((p, i) => `
+          <div class="lb-row" style="cursor:pointer" onclick="document.getElementById('usernameInput').value='${p.name}';viewBinder('${p.name}')">
+            <span>#${i + 1} <strong>${p.name}</strong></span>
+            <span>${p.unique}/${CARD_POOL.length} unique (${p.pulled} pulled)</span>
+          </div>
+        `).join("");
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("user")) {
+      document.getElementById("usernameInput").value = params.get("user");
+      viewBinder(params.get("user"));
+    }
+  </script>
+</body>
+</html>
